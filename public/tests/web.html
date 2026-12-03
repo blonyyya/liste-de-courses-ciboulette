@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspection — composant web</title>
+<link rel="stylesheet" href="../styles/ciboulette.css">
+<!-- Le canal est simulé : un objet inscrit au broker émet ce que le serveur émettrait.
+     Modules ES : ouvrir par http (le serveur de l'appli sert /tests/web.html), pas en file://. -->
+<style>
+	.inspection { display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
+	.inspection > #app { overflow: auto; border-right: 1px solid #cfd8cd; }
+	.banc { background: #fff; display: grid; grid-template-rows: auto 1fr auto; min-height: 0; font-size: 13px; }
+	.banc header { padding: 12px 14px; border-bottom: 1px solid #cfd8cd; }
+	.banc h1 { font-size: 15px; margin: 0 0 6px; }
+	.banc label { display: flex; gap: 6px; align-items: center; color: #6b756a; }
+	.banc .boutons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+	.banc .boutons button { font-size: 12px; padding: 4px 8px; border: 1px solid #cfd8cd; border-radius: 6px; background: #f6f8f5; }
+	.banc .boutons button:hover { background: #e8f2e6; }
+	#journal { overflow: auto; margin: 0; padding: 10px 14px; list-style: none; }
+	#journal li { margin: 0 0 6px; padding: 6px 8px; border-radius: 6px; border: 1px solid #cfd8cd; white-space: pre-wrap; font: 11px/1.4 ui-monospace, Consolas, monospace; }
+	#journal li.envoi { border-left: 4px solid #3f7d3a; }
+	#journal li.recu { border-left: 4px solid #2a5db0; }
+	#journal li.erreur { background: #fbeaea; color: #b3261e; }
+	.banc form { border-top: 1px solid #cfd8cd; padding: 10px 14px; display: grid; gap: 6px; }
+	.banc textarea { font: 11px ui-monospace, Consolas, monospace; height: 80px; padding: 6px; border: 1px solid #cfd8cd; border-radius: 6px; }
+	.banc form button { justify-self: end; padding: 6px 12px; border: 0; border-radius: 6px; background: #3f7d3a; color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="inspection">
+	<div id="app"></div>
+	<section class="banc">
+		<header>
+			<h1>Canal simulé</h1>
+			<label><input type="checkbox" id="auto" checked> répondre automatiquement (serveur simulé en mémoire)</label>
+			<div class="boutons" id="scenarios"></div>
+		</header>
+		<ul id="journal"></ul>
+		<form id="rediger">
+			<span style="color:#6b756a">Rédiger un message (le ref « $ref » prend celui de la dernière demande) :</span>
+			<textarea id="message" spellcheck="false">{ "courses_etat": { "ref": "$ref", "refus": { "motif": "introuvable" } } }</textarea>
+			<button type="submit">Publier</button>
+		</form>
+	</section>
+</div>
+
+<script type="module">
+	import Broker from "../fw/broker.js";
+	import CATALOG from "../catalogs/catalog.js";
+	import { CLIENT_CHANNEL_CONTRACTS } from "../fw/channel.catalog.js";
+	import Web from "../components/web.js";
+
+	const $ = (id) => document.getElementById(id);
+	const journal = $("journal");
+	const noter = (classe, texte) => {
+		const li = document.createElement("li");
+		li.className = classe;
+		li.textContent = texte;
+		journal.prepend(li);
+	};
+	const uuid = () => crypto.randomUUID?.() ?? "00000000-0000-4000-8000-" + String(Date.now()).slice(-12).padStart(12, "0");
+
+	// ---------------------------------------------------------------- serveur simulé
+	const comptes = new Map([["alice", "ciboulette42"]]);
+	const L16 = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a";
+	const monde = {
+		en_cours: { liste: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d", articles: [
+			{ article: uuid(), libelle: "ciboulette", coche: false },
+			{ article: uuid(), libelle: "pain", coche: true },
+		] },
+		passees: [{ liste: L16, cree_le: "2026-11-16T09:30:00Z", articles: [
+			{ article: uuid(), libelle: "pain", coche: true },
+			{ article: uuid(), libelle: "lait", coche: true },
+		] }],
+	};
+	const etat = (consultee) => {
+		const achats = [...new Set(monde.passees.flatMap((l) => l.articles.filter((a) => a.coche).map((a) => a.libelle)))];
+		const e = {
+			en_cours: structuredClone(monde.en_cours),
+			listes_passees: monde.passees.map((l) => ({ liste: l.liste, cree_le: l.cree_le, nb_articles: l.articles.length })),
+			achats_passes: achats,
+		};
+		if (consultee) e.consultee = structuredClone(consultee);
+		return e;
+	};
+	function repondreAuto(nom, d) {
+		if (nom === "compte_demande") {
+			if (d.deconnexion) return { compte_reponse: { ref: d.ref, accord: {} } };
+			if (d.inscription) {
+				if (comptes.has(d.inscription.pseudo.toLowerCase())) return { compte_reponse: { ref: d.ref, refus: { motif: "pseudo_pris" } } };
+				comptes.set(d.inscription.pseudo.toLowerCase(), d.inscription.mot_de_passe);
+				return { compte_reponse: { ref: d.ref, accord: { pseudo: d.inscription.pseudo } } };
+			}
+			const ok = comptes.get(d.connexion.pseudo.toLowerCase()) === d.connexion.mot_de_passe;
+			return { compte_reponse: ok ? { ref: d.ref, accord: { pseudo: d.connexion.pseudo } } : { ref: d.ref, refus: { motif: "identifiants_incorrects" } } };
+		}
+		const refus = (motif) => ({ courses_etat: { ref: d.ref, refus: { motif } } });
+		const article = (cle) => monde.en_cours.articles.find((a) => a.article === cle);
+		if (d.ajouter) {
+			const libelle = d.ajouter.libelle.trim();
+			if (!libelle) return refus("saisie_invalide");
+			monde.en_cours.articles.push({ article: uuid(), libelle, coche: false });
+		} else if (d.cocher) {
+			if (!article(d.cocher.article)) return refus("introuvable");
+			article(d.cocher.article).coche = d.cocher.coche;
+		} else if (d.retirer) {
+			if (!article(d.retirer.article)) return refus("introuvable");
+			monde.en_cours.articles = monde.en_cours.articles.filter((a) => a.article !== d.retirer.article);
+		} else if (d.consulter) {
+			const l = monde.passees.find((p) => p.liste === d.consulter.liste);
+			if (!l) return refus("introuvable");
+			return { courses_etat: { ref: d.ref, etat: etat(l) } };
+		} else if (d.dupliquer) {
+			const l = monde.passees.find((p) => p.liste === d.dupliquer.liste);
+			if (!l) return refus("introuvable");
+			if (monde.en_cours.articles.length) monde.passees.unshift({ ...monde.en_cours, cree_le: new Date().toISOString().slice(0, 19) + "Z" });
+			monde.en_cours = { liste: uuid(), articles: l.articles.map((a) => ({ article: uuid(), libelle: a.libelle, coche: false })) };
+		}
+		return { courses_etat: { ref: d.ref, etat: etat() } };
+	}
+
+	// ---------------------------------------------------------------- le canal simulé
+	let derniere = null; // { nom, payload } de la dernière demande reçue
+	const canal = {
+		instanceName: "canal_simule",
+		handleMessage(message) {
+			for (const [nom, payload] of Object.entries(message)) {
+				noter("recu", "← web émet " + nom + "\n" + JSON.stringify(payload, null, 2));
+				derniere = { nom, payload };
+				if ($("auto").checked) setTimeout(() => publier(repondreAuto(nom, payload)), 150);
+			}
+		},
+	};
+	const broker = new Broker({ ...CLIENT_CHANNEL_CONTRACTS, ...CATALOG });
+	broker.register(canal,
+		[{ name: "compte_reponse", version: 1 }, { name: "courses_etat", version: 1 }],
+		[{ name: "compte_demande", version: 1 }, { name: "courses_demande", version: 1 }]);
+	new Web(broker, "web", { support: $("app") });
+
+	function publier(envoi) {
+		noter("envoi", "→ canal publie " + Object.keys(envoi)[0] + "\n" + JSON.stringify(Object.values(envoi)[0], null, 2));
+		try { broker.publish(canal, envoi); }
+		catch (e) { noter("erreur", "refusé par le broker : " + e.message); }
+	}
+
+	// ---------------------------------------------------------------- réponses des scénarios
+	// Chaque bouton répond à la dernière demande avec le « Quand » du scénario (décochez la réponse automatique).
+	const ref = () => derniere?.payload.ref ?? uuid();
+	const A = "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e";
+	const B = "6c7d8e9f-0a1b-4c2d-9e3f-4a5b6c7d8e9f";
+	const REPONSES = {
+		"connexion / inscription : accord": () => ({ compte_reponse: { ref: ref(), accord: { pseudo: "alice" } } }),
+		ecran_connexion_refus: () => ({ compte_reponse: { ref: ref(), refus: { motif: "identifiants_incorrects" } } }),
+		ecran_inscription_refus: () => ({ compte_reponse: { ref: ref(), refus: { motif: "pseudo_pris" } } }),
+		ecran_liste_affichage: () => ({ courses_etat: { ref: ref(), etat: {
+			en_cours: { articles: [{ article: A, libelle: "ciboulette", coche: false }, { article: B, libelle: "pain", coche: true }] },
+			listes_passees: [{ liste: L16, cree_le: "2026-11-16T09:30:00Z", nb_articles: 12 }], achats_passes: ["pain", "lait"] } } }),
+		ecran_liste_vide: () => ({ courses_etat: { ref: ref(), etat: { en_cours: { articles: [] }, listes_passees: [], achats_passes: [] } } }),
+		ecran_liste_erreur: () => ({ courses_etat: { ref: ref(), refus: { motif: "saisie_invalide" } } }),
+		"refus introuvable": () => ({ courses_etat: { ref: ref(), refus: { motif: "introuvable" } } }),
+		ecran_liste_deconnexion: () => ({ compte_reponse: { ref: ref(), accord: {} } }),
+	};
+	for (const [nom, fabrique] of Object.entries(REPONSES)) {
+		const b = document.createElement("button");
+		b.type = "button";
+		b.textContent = nom;
+		b.onclick = () => publier(fabrique());
+		$("scenarios").append(b);
+	}
+
+	$("rediger").onsubmit = (e) => {
+		e.preventDefault();
+		try { publier(JSON.parse($("message").value.replaceAll("$ref", ref()))); }
+		catch (err) { noter("erreur", "JSON invalide : " + err.message); }
+	};
+</script>
+</body>
+</html>

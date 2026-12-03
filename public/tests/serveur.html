@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspection — composant serveur</title>
+<!-- Servie par `node tests/serveur.test.js --inspecter` : le vrai canal relie cette page au vrai composant. -->
+<style>
+	* { box-sizing: border-box; }
+	body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #1f2a1e; background: #f6f8f5; display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+	aside { background: #fff; border-right: 1px solid #cfd8cd; padding: 16px; overflow: auto; }
+	h1 { font-size: 16px; margin: 0 0 4px; }
+	h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b756a; margin: 16px 0 6px; }
+	.etat { font-size: 12px; color: #6b756a; margin: 0 0 8px; }
+	.scenarios button { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 6px 8px; border: 1px solid #cfd8cd; border-radius: 6px; background: #f6f8f5; cursor: pointer; font: inherit; }
+	.scenarios button:hover { background: #e8f2e6; }
+	.scenarios small { color: #6b756a; }
+	main { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+	#journal { overflow: auto; padding: 12px 16px; margin: 0; list-style: none; }
+	#journal li { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid #cfd8cd; white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+	#journal li.envoi { border-left: 4px solid #3f7d3a; }
+	#journal li.recu { border-left: 4px solid #2a5db0; }
+	#journal li.note { background: #fffbe6; border-color: #e6d58a; font-family: inherit; }
+	#journal li.erreur { background: #fbeaea; border-color: #b3261e; color: #b3261e; }
+	form { border-top: 1px solid #cfd8cd; padding: 10px 16px; background: #fff; display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+	textarea { font: 12px ui-monospace, Consolas, monospace; height: 90px; resize: vertical; padding: 8px; border: 1px solid #cfd8cd; border-radius: 6px; }
+	form button { align-self: start; padding: 8px 14px; border: 0; border-radius: 6px; background: #3f7d3a; color: #fff; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+	<aside>
+		<h1>Composant serveur</h1>
+		<p class="etat" id="etat">connexion au canal…</p>
+		<button type="button" id="vider" style="font:inherit">Vider le journal</button>
+		<h2>Scénarios</h2>
+		<div class="scenarios" id="scenarios"></div>
+	</aside>
+	<main>
+		<ul id="journal"></ul>
+		<form id="rediger">
+			<textarea id="message" spellcheck="false">{ "courses_demande": { "ref": "3f2c8a9e-0d4b-4f6a-9c21-7e5b8d1a0f3c", "charger": true } }</textarea>
+			<button type="submit">Envoyer</button>
+		</form>
+	</main>
+
+<script type="module">
+	import Broker from "../fw/broker.js";
+	import WebSocketChannel from "../fw/channels/websocket_channel.js";
+	import { CLIENT_CHANNEL_CONTRACTS } from "../fw/channel.catalog.js";
+	import { SHARED, CHANNEL } from "../catalogs/websocket.catalog.js";
+
+	const $ = (id) => document.getElementById(id);
+	const journal = $("journal");
+	const noter = (classe, texte) => {
+		const li = document.createElement("li");
+		li.className = classe;
+		li.textContent = texte;
+		journal.append(li);
+		li.scrollIntoView({ block: "end" });
+	};
+
+	// La console : un objet standard qui émet ce que le client émettrait et reçoit les réponses.
+	const attentes = new Map();
+	const consoleObjet = {
+		instanceName: "console_inspection",
+		handleMessage(message) {
+			for (const [nom, payload] of Object.entries(message)) {
+				noter("recu", "← " + nom + "\n" + JSON.stringify(payload, null, 2));
+				attentes.get(payload.ref)?.(payload);
+				attentes.delete(payload.ref);
+			}
+		},
+	};
+
+	const broker = new Broker({ ...CLIENT_CHANNEL_CONTRACTS, ...SHARED });
+	const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/`;
+	const canal = new WebSocketChannel(broker, "canal_app", { socket: new WebSocket(url), channel: CHANNEL });
+	try {
+		await canal.ready();
+		$("etat").textContent = "canal raccordé — vrai composant serveur, base de test";
+	} catch (e) {
+		$("etat").textContent = "canal indisponible : " + e.message;
+		throw e;
+	}
+	broker.register(consoleObjet,
+		[{ name: "compte_demande", version: 1 }, { name: "courses_demande", version: 1 }],
+		[{ name: "compte_reponse", version: 1 }, { name: "courses_etat", version: 1 }]);
+
+	function envoyer(envoi) {
+		noter("envoi", "→ " + Object.keys(envoi)[0] + "\n" + JSON.stringify(Object.values(envoi)[0], null, 2));
+		try {
+			broker.publish(consoleObjet, envoi);
+		} catch (e) {
+			noter("erreur", "refusé par le broker : " + e.message);
+		}
+	}
+
+	function envoyerEtAttendre(envoi, delai = 2000) {
+		const ref = Object.values(envoi)[0].ref;
+		return new Promise((resolve) => {
+			const minuteur = setTimeout(() => { attentes.delete(ref); resolve(null); }, delai);
+			attentes.set(ref, (payload) => { clearTimeout(minuteur); resolve(payload); });
+			envoyer(envoi);
+		});
+	}
+
+	const { motDePasse, scenarios } = await (await fetch("/scenarios")).json();
+
+	async function jouer(s) {
+		noter("note", "▶ " + s.nom);
+		await fetch("/preparer/" + encodeURIComponent(s.nom), { method: "POST" });
+		noter("note", "Étant donné : base préparée" + (s.connecte ? ", " + s.connecte + " se connecte d'abord" : ", visiteur non connecté"));
+		await envoyerEtAttendre({ compte_demande: { ref: crypto.randomUUID(), deconnexion: true } });
+		if (s.connecte) {
+			await envoyerEtAttendre({ compte_demande: { ref: crypto.randomUUID(), connexion: { pseudo: s.connecte, mot_de_passe: motDePasse } } });
+		}
+		noter("note", "Quand :");
+		const reponse = await envoyerEtAttendre(s.quand);
+		if (reponse === null) noter("note", "aucune réponse en 2 s" + (s.nom === "courses_sans_connexion" ? " — attendu : la demande est écartée à l'admission" : ""));
+	}
+
+	for (const s of scenarios) {
+		const bouton = document.createElement("button");
+		bouton.type = "button";
+		bouton.innerHTML = `${s.nom}<br><small>${Object.keys(s.quand)[0]} · ${s.connecte ? s.connecte + " connecté·e" : "visiteur"}</small>`;
+		bouton.onclick = () => jouer(s);
+		$("scenarios").append(bouton);
+	}
+
+	$("vider").onclick = () => journal.replaceChildren();
+	$("rediger").onsubmit = (e) => {
+		e.preventDefault();
+		try { envoyer(JSON.parse($("message").value)); }
+		catch (err) { noter("erreur", "JSON invalide : " + err.message); }
+	};
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "schema": "node sql/installer.js",
-    "test": "node test_engine.js && node --test tests/test_serveur.js tests/test_web.js"
+    "test": "node test_engine.js && node --test tests/serveur.test.js tests/web.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

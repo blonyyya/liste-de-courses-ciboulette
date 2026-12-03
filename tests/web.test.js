@@ -1,5 +1,5 @@
 /*
- * tests/test_web.js — node --test tests/test_web.js
+ * tests/web.test.js — node --test tests/web.test.js
  * Un scénario Atelier = un test = un monde. La sonde joue le canal après handshake : elle émet
  * ce que le serveur émettrait (compte_reponse, courses_etat) et reçoit ce que le client émet.
  * jsdom fournit un vrai document : les assertions portent sur ce que voit l'utilisateur.
