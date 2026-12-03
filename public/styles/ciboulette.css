@@ -1,0 +1,88 @@
+/* public/styles/ciboulette.css — styles du composant web, repris des maquettes */
+:root { --vert: #3f7d3a; --vert-clair: #e8f2e6; --texte: #1f2a1e; --gris: #6b756a; --bord: #cfd8cd; --rouge: #b3261e; --rouge-clair: #fbeaea; --fond: #f6f8f5; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button { font: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* ---------- écrans connexion / inscription ---------- */
+.carte { width: 100%; max-width: 380px; margin: 8vh auto 16px; background: #fff; border: 1px solid var(--bord); border-radius: 12px; padding: 32px 28px; }
+.carte .marque { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+.carte .marque span { font-size: 28px; }
+.carte .marque strong { font-size: 20px; color: var(--vert); }
+.carte h1 { font-size: 22px; margin: 0 0 16px; }
+.carte .sous { color: var(--gris); margin: -12px 0 24px; font-size: 14px; }
+.carte label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.carte input { width: 100%; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 8px; font: inherit; }
+.carte input:focus { outline: 2px solid var(--vert); outline-offset: 1px; border-color: var(--vert); }
+.carte .champ { margin-bottom: 18px; }
+.carte .aide { font-size: 12px; color: var(--gris); margin: 4px 0 0; }
+.carte form button[type=submit] { width: 100%; padding: 12px; border: 0; border-radius: 8px; background: var(--vert); color: #fff; font-weight: 600; }
+.carte form button:disabled { opacity: .5; cursor: not-allowed; }
+.carte .bas { text-align: center; margin-top: 20px; font-size: 14px; color: var(--gris); }
+input.invalide { border-color: var(--rouge) !important; }
+.erreur { font-size: 13px; color: var(--rouge); margin: 4px 0 0; }
+.alerte { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--rouge-clair); color: var(--rouge); border-radius: 8px; padding: 10px 14px; font-size: 14px; margin-bottom: 16px; }
+.alerte button { background: #fff; border: 1px solid var(--rouge); color: var(--rouge); border-radius: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+.lien { background: none; border: 0; color: var(--vert); font-weight: 600; padding: 0; }
+
+/* ---------- écran liste de courses ---------- */
+.ecran-liste header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; background: #fff; border-bottom: 1px solid var(--bord); }
+.ecran-liste .marque { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--vert); font-size: 18px; }
+.ecran-liste .compte { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--gris); flex-wrap: wrap; }
+
+.passees { background: #fff; border-bottom: 1px solid var(--bord); padding: 12px 20px; }
+.passees h2, aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); margin: 0 0 8px; }
+.bandeau { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.liste-passee { flex: 0 0 auto; border: 1px solid var(--bord); border-radius: 10px; padding: 8px 12px; background: var(--fond); text-align: left; min-width: 150px; }
+.liste-passee strong { display: block; font-size: 14px; }
+.liste-passee span { font-size: 12px; color: var(--gris); }
+.liste-passee[aria-current="true"] { border-color: var(--vert); background: var(--vert-clair); }
+.indice { border: 1px dashed var(--bord); border-radius: 10px; padding: 10px 12px; color: var(--gris); font-size: 14px; margin: 0; }
+
+.corps { display: grid; grid-template-columns: 240px 1fr; gap: 20px; padding: 20px; max-width: 1100px; margin: 0 auto; }
+aside { background: #fff; border: 1px solid var(--bord); border-radius: 12px; padding: 16px; align-self: start; }
+.achats { list-style: none; margin: 0; padding: 0; }
+.achats li + li { margin-top: 4px; }
+.achats button { width: 100%; display: flex; justify-content: space-between; align-items: center; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; text-align: left; }
+.achats button:hover { background: var(--vert-clair); border-color: var(--bord); }
+.achats .plus { color: var(--vert); font-weight: 700; }
+
+.corps main { display: grid; gap: 20px; align-content: start; }
+.panneau { background: #fff; border: 1px solid var(--bord); border-radius: 12px; padding: 20px; }
+.panneau h1 { font-size: 22px; margin: 0 0 16px; }
+.panneau h2 { font-size: 18px; margin: 0 0 12px; }
+.panneau-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ajout { display: flex; gap: 8px; }
+.ajout input { flex: 1; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 8px; font: inherit; }
+.ajout input.vide { border: 2px solid var(--vert); }
+.ajout input:focus { outline: 2px solid var(--vert); outline-offset: 1px; }
+.panneau .erreur { margin: 6px 0 0; }
+.zone-en-cours { margin-top: 16px; }
+.principal { background: var(--vert); color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 600; }
+.secondaire { background: #fff; color: var(--vert); border: 1px solid var(--vert); border-radius: 8px; padding: 8px 14px; font-weight: 600; }
+
+.articles { list-style: none; margin: 0; padding: 0; }
+.articles li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--bord); }
+.articles li:first-child { border-top: 0; }
+.articles input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--vert); flex: none; }
+.articles label { flex: 1; }
+.articles .coche label { text-decoration: line-through; color: var(--gris); }
+.retirer { background: none; border: 0; color: var(--gris); font-size: 18px; line-height: 1; padding: 4px 8px; border-radius: 6px; }
+.retirer:hover { background: var(--fond); color: var(--texte); }
+.compteur { font-size: 14px; color: var(--gris); }
+.chargement { color: var(--gris); text-align: center; padding: 24px 0; margin: 0; }
+
+.consultee { border-style: dashed; }
+.lecture-seule li { color: var(--gris); }
+
+.accueil { text-align: center; padding: 40px 16px 16px; color: var(--gris); }
+.accueil .icone { font-size: 44px; display: block; margin-bottom: 8px; }
+.accueil strong { display: block; color: var(--texte); font-size: 18px; margin-bottom: 4px; }
+
+@media (max-width: 720px) {
+	.corps { grid-template-columns: 1fr; padding: 16px; }
+	aside { order: 2; }
+	.ecran-liste header, .passees { padding-left: 16px; padding-right: 16px; }
+	.carte { margin-top: 16px; }
+}
